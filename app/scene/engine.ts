@@ -5,45 +5,25 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { FIELD_LENGTH, copyFrag, fieldFrag, fieldVert, finishFrag, fullscreenVert, holeFrag, skyFrag, skyVert } from './shaders'
-import { createStops } from './stops'
+import { createCosmos, fallDistance, FALL_FROM, holeMass, lerp, smooth, type Label } from './cosmos'
 
 export interface Engine {
-  /** 0 to 1: how much of the sky is lit before launch */
-  setReveal(v: number): void
   /** 0 to 1 over the whole scroll */
   setProgress(p: number): void
-  /** 0 to 1: how far into the power failure we are */
-  setFailure(v: number): void
-  /** indexes of matching documents; an empty list clears the highlight */
-  setMatches(list: number[]): void
-  /** the words the constellation stop spells out */
-  setQuery(q: string): void
+  /** merged: 0 = two galaxies closing in, 1 = one calm galaxy. red: how far the screen drops to emergency light */
+  setMerger(merged: number, red: number): void
+  /** which of the three filters are on */
+  setFilters(on: boolean[]): void
   setPointer(x: number, y: number): void
+  /** called every frame with the place of each planet label, in screen fractions */
+  onLabels(f: (labels: Label[]) => void): void
   launch(done: () => void): void
   dispose(): void
 }
 
-// scroll position -> distance from the black hole, in horizon radii
-const PATH: [number, number][] = [[0, 2400], [0.25, 900], [0.5, 230], [0.62, 72], [0.7, 34], [0.8, 19], [0.88, 9.5], [0.94, 4.2], [0.985, 1.04], [1, 1.02]]
-
-function distanceAt(p: number) {
-  for (let i = 1; i < PATH.length; i++) {
-    const [p1, d1] = PATH[i]!
-    if (p <= p1) {
-      const [p0, d0] = PATH[i - 1]!
-      return d0 * (d1 / d0) ** ((p - p0) / (p1 - p0))
-    }
-  }
-  return PATH.at(-1)![1]
-}
-
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
-  return t * t * (3 - 2 * t)
-}
 const damp = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt))
 
-export function createEngine(canvas: HTMLCanvasElement, opts: { docCount: number; still: boolean }): Engine {
+export function createEngine(canvas: HTMLCanvasElement, opts: { still: boolean }): Engine {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   const phone = Math.min(innerWidth, innerHeight) < 600
   renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -72,7 +52,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { docCount: number
     uniforms: {
       uSky: { value: skyTarget.texture }, uCam: { value: new THREE.Vector3() }, uBasis: { value: new THREE.Matrix3() },
       uTan: { value: 0.5 }, uAspect: { value: 1 }, uTime: { value: 0 }, uPix: { value: 0.001 },
-      uReveal: { value: 0 }, uDisk: { value: 0 },
+      uReveal: { value: 0 }, uDisk: { value: 0 }, uGas: { value: 0 }, uMass: { value: 0 }, uBowl: { value: 0 }, uTurn: { value: 0 }, uLapse: { value: 1 }, uClose: { value: 0 },
     },
   })
   const holeTarget = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false })
@@ -90,14 +70,13 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { docCount: number
   backdrop.renderOrder = -1
   scene.add(backdrop)
 
-  // --- document stars
+  // --- stars that streak past on the way from the galaxy into one solar system
   const fieldUniforms = {
-    uTravel: { value: 0 }, uStreak: { value: 0 }, uSize: { value: 3 }, uReveal: { value: 0 }, uField: { value: 1 },
-    uSearching: { value: 0 }, uTime: { value: 0 }, uShift: { value: shift }, uLean: { value: new THREE.Vector2() },
-    uMatch: { value: new Array<number>(32).fill(0) },
+    uTravel: { value: 0 }, uStreak: { value: 0 }, uSize: { value: 3 }, uField: { value: 0 },
+    uTime: { value: 0 }, uShift: { value: shift }, uLean: { value: new THREE.Vector2() },
   }
-  const starCount = phone ? 14000 : 42000
-  const lineCount = phone ? 2500 : 7000
+  const starCount = phone ? 7000 : 18000
+  const lineCount = phone ? 2000 : 5000
 
   function makeField(count: number, lines: boolean) {
     const per = lines ? 2 : 1
@@ -107,10 +86,10 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { docCount: number
       const a = Math.random() * Math.PI * 2
       const r = 5 + Math.pow(Math.random(), 0.6) * 230
       const x = Math.cos(a) * r, y = Math.sin(a) * r, z = Math.random() * FIELD_LENGTH
-      const doc = i % opts.docCount, temp = Math.random(), rank = Math.random()
+      const temp = Math.random(), rank = Math.random()
       for (let k = 0; k < per; k++) {
         pos.set([x, y, z], (i * per + k) * 3)
-        info.set([doc, temp, rank, k], (i * per + k) * 4)
+        info.set([0, temp, rank, k], (i * per + k) * 4)
       }
     }
     const geo = new THREE.BufferGeometry()
@@ -127,7 +106,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { docCount: number
   }
   const field = [makeField(starCount, false), makeField(lineCount, true)]
 
-  const stops = createStops(scene, phone)
+  const cosmos = createCosmos(scene, phone)
 
   // --- post
   const composer = new EffectComposer(renderer)
@@ -147,7 +126,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { docCount: number
   function sizeHole() {
     const w = width * ratio * quality, h = height * ratio * quality
     holeTarget.setSize(Math.max(2, Math.round(w)), Math.max(2, Math.round(h)))
-    stops.setSize(w, h)
+    cosmos.setSize(w, h)
   }
   function resize() {
     width = innerWidth
@@ -165,24 +144,23 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { docCount: number
   resize()
 
   // --- state
-  let revealTo = 0.05, reveal = 0
   let progressTo = 0, progress = 0
-  let failTo = 0, fail = 0
-  let searchingTo = 0
-  const matchTo = new Array<number>(32).fill(0)
+  let redTo = 0, red = 0, mergedTo = 0, merged = 0
+  const filtersTo = [0, 0, 0], filters = [0, 0, 0]
   const pointerTo = new THREE.Vector2(), pointer = new THREE.Vector2()
-  let launchedAt = -1, arrived = false, onArrive: (() => void) | null = null
+  let launchedAt = -1, arrived = false, onArrive: (() => void) | null = null, sendLabels: ((l: Label[]) => void) | null = null
   let time = 0, last = performance.now(), raf = 0
+  let rush = 0 // how hard we are being thrown forward, 0 to 1
   let slow = 0, frames = 0, hold = 0
   let trial: { ms: number, quality: number } | null = null
-  const forward = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), worldUp = new THREE.Vector3(0.12, 1, 0).normalize()
-  const ahead = new THREE.Vector3(0, 0, -1), toHole = new THREE.Vector3(), swing = new THREE.Quaternion()
+  const forward = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), worldUp = new THREE.Vector3(0.03, 1, 0).normalize()
+  const ahead = new THREE.Vector3(0, 0, -1), toTarget = new THREE.Vector3(), swing = new THREE.Quaternion()
   const turnBack = new THREE.Matrix4(), basis = new THREE.Matrix4()
-  const CLIMB = 4.4 // seconds from Enter to orbit
+  const OPENING = 3.6 // seconds for the search to light up the web
 
   function frame(now: number) {
     raf = requestAnimationFrame(frame)
-    const raw = (now - last) / 1000
+    const raw = Math.max(0, now - last) / 1000 // the first frame can be stamped before the engine started
     last = now
     const dt = Math.min(raw, 0.05)
     if (!opts.still) time += dt
@@ -203,97 +181,106 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { docCount: number
 
     const before = progress
     progress = opts.still ? progressTo : damp(progress, progressTo, 4.5, dt)
-    reveal = damp(reveal, revealTo, 3, dt)
-    fail = damp(fail, failTo, 7, dt)
+    const quick = opts.still ? 1e6 : 5
+    red = damp(red, redTo, quick, dt)
+    merged = damp(merged, mergedTo, quick, dt)
+    for (let i = 0; i < 3; i++) filters[i] = damp(filters[i]!, filtersTo[i]!, opts.still ? 1e6 : 2.4, dt)
     pointer.lerp(pointerTo, 1 - Math.exp(-2.5 * dt))
 
-    // Enter lifts you into orbit. The jump to warp speed comes later, when the scroll leaves Earth.
-    let warp = opts.still ? 0 : smooth(0.2, 0.236, progress) * (1 - smooth(0.243, 0.285, progress))
-    if (launchedAt >= 0 && !arrived) {
-      const t = (now - launchedAt) / 1000 / CLIMB
-      warp = opts.still ? 0 : 0.3 * smooth(0, 0.3, t) * (1 - smooth(0.4, 0.9, t))
-      if (t >= 1 || opts.still) { arrived = true; onArrive?.() }
-    }
+    const since = (now - launchedAt) / 1000
+    const lit = launchedAt < 0 ? 0 : opts.still ? 1 : smooth(0, OPENING, since)
+    if (launchedAt >= 0 && !arrived && (opts.still || since > OPENING * 0.8)) { arrived = true; onArrive?.() }
 
-    const speed = 2.2 + warp * warp * 640 + (Math.max(-0.4, Math.min(0.4, (progress - before) / Math.max(dt, 0.001)))) * 700
+    // the jump from a whole galaxy to one star is the longest, so it goes to warp
+    // but only while you are actually moving: stop scrolling and the stars stop too
+    const warp = opts.still ? 0 : smooth(0.583, 0.605, progress) * (1 - smooth(0.612, 0.645, progress))
+    const pace = opts.still ? 0 : (progress - before) / Math.max(dt, 0.001)
+    const speed = Math.max(-700, Math.min(700, pace * lerp(500, 9000, warp)))
+    rush = damp(rush, Math.min(1, Math.abs(speed) / 450) * warp, 4, dt)
     fieldUniforms.uTravel.value += opts.still ? 0 : speed * dt
     fieldUniforms.uStreak.value = Math.max(0, Math.abs(speed) - 12) * 0.13
-    fieldUniforms.uReveal.value = reveal
-    fieldUniforms.uField.value = (1 - smooth(0.62, 0.8, progress)) * (1 - 0.72 * smooth(0.39, 0.42, progress) * (1 - smooth(0.49, 0.52, progress)))
+    fieldUniforms.uField.value = smooth(0.578, 0.6, progress) * (1 - smooth(0.63, 0.66, progress))
     fieldUniforms.uTime.value = time
-    fieldUniforms.uSearching.value = damp(fieldUniforms.uSearching.value, searchingTo, 5, dt)
-    const m = fieldUniforms.uMatch.value
-    for (let i = 0; i < m.length; i++) m[i] = damp(m[i]!, matchTo[i]!, 5, dt)
-    if (!opts.still) fieldUniforms.uLean.value.set(-pointer.x * 1.6, -pointer.y * 1.2)
+    for (const o of field) o.visible = fieldUniforms.uField.value > 0
 
-    camera.fov = 50 + warp * 38
+    camera.fov = 50 + rush * 24
     camera.updateProjectionMatrix()
+    const tan = Math.tan((camera.fov * Math.PI) / 360), aspect = width / height
 
-    // the hole sits to the right of the words, then takes the middle as you fall in
+    // the target sits beside the words, then takes the middle as you fall in
     const wide = width > 900
-    const side = 1 - smooth(0.8, 0.93, progress)
-    const corner = smooth(0.2, 0.26, progress) * (1 - smooth(0.6, 0.665, progress)) // out of the way of the other stops
-    const x = wide ? 0.34 + 0.46 * corner : 0.72 * corner, y = wide ? 0.04 + 0.58 * corner : 0.36 + 0.3 * corner
-    shift.set(x * side - pointer.x * 0.025, y * side - pointer.y * 0.025)
+    const side = 1 - smooth(0.8, 0.9, progress)
+    shift.set((wide ? 0.36 * lerp(0.4, 1, lit) : 0) * side - pointer.x * 0.02, (wide ? 0.02 : 0.36 * lit) * side - pointer.y * 0.02)
+    toTarget.set(shift.x * tan * aspect, shift.y * tan, -1).normalize()
 
-    const lit = launchedAt >= 0 ? (opts.still ? 1 : smooth(0, CLIMB * 0.95, (now - launchedAt) / 1000)) : 0
+    cosmos.update({ p: progress, lit, time, dt, tan, aspect, height: height * ratio, ratio, toTarget, merged, filters })
+    sendLabels?.(cosmos.labels)
+
     const u = hole.uniforms
-    const dist = distanceAt(progress) * (1 + 3 * (1 - lit))
-    const turn = 0.5 + progress * 2.1 + time * 0.004
-    const rise = 0.1 + 0.16 * smooth(0.4, 0.8, progress) - 0.12 * smooth(0.86, 0.96, progress)
+    // The fall. The view bends into a bowl and rolls over backwards, while the universe behind closes to a point.
+    const dive = opts.still ? 0 : Math.min(1, Math.max(0, (progress - FALL_FROM) / 0.057))
+    const bowl = smooth(0, 0.32, dive)
+    const dist = Math.min(4000, fallDistance(progress, bowl))
+    const turn = 0.5 + progress * 2.1 + time * 0.003
+    const rise = 0.27 - 0.15 * smooth(0.84, 0.95, progress)
     const cam = u.uCam!.value as THREE.Vector3
     cam.set(Math.cos(turn) * Math.cos(rise), Math.sin(rise), Math.sin(turn) * Math.cos(rise)).multiplyScalar(dist)
     forward.copy(cam).normalize() // camera looks down -z, so +z points away from the hole
     right.crossVectors(worldUp, forward).normalize()
     up.crossVectors(forward, right)
-    u.uTan!.value = Math.tan((camera.fov * Math.PI) / 360)
+    u.uTan!.value = tan
     // turn the camera, rather than slide the picture, so the hole lands where the layout wants it
-    toHole.set(shift.x * u.uTan!.value * (width / height), shift.y * u.uTan!.value, -1).normalize()
-    turnBack.makeRotationFromQuaternion(swing.setFromUnitVectors(ahead, toHole).invert())
+    turnBack.makeRotationFromQuaternion(swing.setFromUnitVectors(ahead, toTarget).invert())
     basis.makeBasis(right, up, forward).multiply(turnBack)
     ;(u.uBasis!.value as THREE.Matrix3).setFromMatrix4(basis)
-    u.uAspect!.value = width / height
+    u.uAspect!.value = aspect
     u.uTime!.value = time
     u.uPix!.value = (2 * u.uTan!.value) / holeTarget.height * 0.85
-    u.uReveal!.value = launchedAt >= 0 ? Math.max(reveal * 0.35, lit) : reveal * 0.35
+    // inside a galaxy at last, so the sky fills with its stars. The disk lights once the sun has collapsed.
+    u.uReveal!.value = smooth(0.565, 0.64, progress)
     // like an eye adjusting: the closer the disk, the more it is dimmed, so its detail survives
     const adapt = Math.min(1, (dist / 75) ** 1.0 + 0.07)
-    u.uDisk!.value = lit * adapt
-    bloom.strength = 0.16 + 0.26 * smooth(8, 90, dist)
+    u.uDisk!.value = adapt
+    // there is no disk until planets have been torn up to make one
+    u.uGas!.value = smooth(0.806, 0.876, progress)
+    u.uMass!.value = holeMass(progress)
+    u.uBowl!.value = bowl
+    u.uClose!.value = smooth(0.6, 0.9, dive)
+    u.uTurn!.value = Math.PI * smooth(0.14, 0.66, dive)
+    u.uLapse!.value = 1 - 0.97 * smooth(0.6, 0.94, dive)
+    bloom.strength = 0.16 + 0.2 * smooth(8, 90, dist)
 
     const f = finish.uniforms
-    f.uFail!.value = fail
+    f.uFail!.value = red
     f.uTime!.value = opts.still ? 0 : now / 1000
-    f.uAspect!.value = width / height
-    f.uBlack!.value = smooth(0.955, 0.982, progress)
-    f.uPoint!.value = smooth(0.972, 0.995, progress)
+    f.uAspect!.value = aspect
+    // the window behind you shuts, then black, then the one point left
+    f.uBlack!.value = opts.still ? smooth(0.93, 0.95, progress) : smooth(0.977, 0.981, progress)
+    f.uPoint!.value = smooth(0.982, 0.992, progress)
 
-    stops.update({ p: progress, lit, time, dt, tan: u.uTan!.value, aspect: width / height, wide, ratio, still: opts.still })
-    stops.render(renderer, camera)
-    renderer.setRenderTarget(holeTarget)
-    renderer.render(holeScene, camera)
+    cosmos.render(renderer, camera)
+    backdrop.visible = progress > 0.56
+    if (backdrop.visible) {
+      renderer.setRenderTarget(holeTarget)
+      renderer.render(holeScene, camera)
+    }
     renderer.setRenderTarget(null)
     composer.render()
   }
   raf = requestAnimationFrame(frame)
 
   return {
-    setReveal: (v) => { revealTo = v },
     setProgress: (p) => { progressTo = p },
-    setFailure: (v) => { failTo = v },
-    setMatches(list) {
-      matchTo.fill(0)
-      for (const i of list) matchTo[i] = 1
-      searchingTo = list.length ? 1 : 0
-    },
-    setQuery: (q) => { stops.setQuery(q) },
+    setMerger(to, light) { mergedTo = to; redTo = light },
+    setFilters(on) { on.forEach((v, i) => { filtersTo[i] = v ? 1 : 0 }) },
     setPointer: (x, y) => { pointerTo.set(x, y) },
-    launch(done) { if (launchedAt < 0) { launchedAt = performance.now(); revealTo = 1.1; onArrive = done } },
+    onLabels: (f) => { sendLabels = f },
+    launch(done) { if (launchedAt < 0) { launchedAt = performance.now(); onArrive = done } },
     dispose() {
       cancelAnimationFrame(raf)
       removeEventListener('resize', resize)
       for (const o of field) { o.geometry.dispose(); (o.material as THREE.Material).dispose() }
-      stops.dispose(); quad.dispose(); hole.dispose(); (backdrop.material as THREE.Material).dispose()
+      cosmos.dispose(); quad.dispose(); hole.dispose(); (backdrop.material as THREE.Material).dispose()
       holeTarget.dispose(); skyTarget.dispose(); bloom.dispose(); composer.dispose(); renderer.dispose()
     },
   }

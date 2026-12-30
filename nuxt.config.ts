@@ -9,7 +9,7 @@ export default defineNuxtConfig({
       title: 'Brien Pacholec, search engineer',
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-        { name: 'description', content: 'Elastic Certified Engineer building and operating search at scale. Type a query and fly through the results.' },
+        { name: 'description', content: 'Elastic Certified Engineer building and operating search at scale. One search, from the cosmic web down to a single result.' },
         { name: 'theme-color', content: '#000000' },
       ],
     },

@@ -95,10 +95,11 @@ export const education = [
   { school: 'Ithaca College, Ithaca NY', degree: 'Bachelor of Arts, Computer Science', date: 'May 2019' },
 ]
 
-// ---- The journey, in the order you fly past it ----
+// ---- The journey: one search, and each step down in size is one step of it ----
 
 export interface Stop {
   id: string
+  scale: string // the size of thing you are looking at
   figure?: string
   title: string
   when?: string
@@ -107,68 +108,57 @@ export interface Stop {
 
 export const stops: Stop[] = [
   {
-    id: 'hello',
-    title: 'Every star out here is a document. I build the systems that find the right one.',
-    body: "I'm Brien, an Elastic Certified Engineer in Layton, Utah. Scroll to fly.",
-  },
-  {
-    id: 'origins',
-    title: 'Computer science, then the web, then an MBA',
-    when: 'Ithaca College and Daemen College, 2019 to 2022',
-    body: 'I built student and faculty portals in PHP and Vue.js, automated data pipelines with Airflow, and finished an MBA while doing it.',
-  },
-  {
-    id: 'founding',
-    figure: '1,500',
-    title: 'people a day use the health app I run engineering for',
-    when: 'Muscle Dummies, Head of Engineering, 2020 to now',
-    body: 'iOS, Android, backend, sign in, billing and admin tools. Subscriptions bring in over $20,000 a month, and the storefronts I built sell over $2 million a year.',
-  },
-  {
-    id: 'scale',
-    figure: '50M',
-    title: 'records, searched in under 200ms',
+    id: 'everything',
+    scale: 'Cosmic web',
+    title: 'Every search starts with everything',
+    body: 'Picture each point of light as a record. I built search across 50 million of them that answers in under 200ms.',
     when: 'ACV Auctions, Software Engineer II, 2022 to 2024',
-    body: 'FastAPI search services on the Elastic Stack, with multi cloud disaster recovery: back up in 15 minutes, losing 5 minutes of data at most.',
   },
   {
-    id: 'speed',
+    id: 'index',
+    scale: 'Galaxy cluster',
     figure: '21ms',
-    title: 'p99, while indexing billions of documents a day',
+    title: 'An index knows where to look, so you can skip the rest of the universe',
+    body: 'The one I built takes in billions of documents a day at 21ms p99.',
     when: 'ACV Auctions, Software Engineer III, 2024 to 2025',
-    body: 'A notification tracking system on Elasticsearch that follows messages across every service.',
   },
   {
     id: 'failure',
+    scale: 'Galaxy group',
     figure: '90',
-    title: 'minutes to recover from an outage',
+    title: 'minutes until two become one again',
+    body: 'When a search cluster fails, everything it was doing crashes into the one taking over. Until they settle, you are in the danger zone. I set off that collision on purpose every quarter, and recovery went from 90 minutes to 15.',
     when: 'ACV Auctions, Software Engineer IV, 2025 to now',
-    body: 'I break search on purpose every quarter, so the team knows how to bring it back. Recovery went from 90 minutes to 15.',
+  },
+  {
+    id: 'filter',
+    scale: 'Galaxy',
+    title: 'Then ask for exactly what you need',
+    body: 'Every star that does not match goes dark. Try switching these off and on.',
+  },
+  {
+    id: 'rank',
+    scale: 'Solar system',
+    title: 'What is left gets ranked, and the strongest match pulls everything in',
+    body: 'This is the work that gives mine its gravity.',
   },
 ]
 
-// ---- The search index ----
+export const filters = ['Elastic Certified', 'Python', 'Has led a team'] as const
 
-export interface Doc {
-  title: string
-  body: string
-  stop: string
-}
-
-const stopForRole: Record<string, string> = {
-  'Software Engineer IV, Search': 'failure',
-  'Software Engineer III, Search': 'speed',
-  'Software Engineer II, Search': 'scale',
-  'Head of Engineering, Founding': 'founding',
-  'Web Developer': 'origins',
-}
-
-export const docs: Doc[] = [
-  { title: person.name, body: person.summary, stop: 'hello' },
-  ...jobs.flatMap(j =>
-    j.roles.flatMap(r => r.points.map(p => ({ title: `${j.company}, ${r.title}`, body: p, stop: stopForRole[r.title]! }))),
-  ),
-  ...education.map(e => ({ title: e.school, body: `${e.degree}, ${e.date}`, stop: 'origins' })),
-  ...skills.map(([k, v]) => ({ title: `Skills: ${k}`, body: v, stop: 'hello' })),
-  { title: 'Contact', body: `Email ${person.email}. Based in ${person.place}.`, stop: 'result' },
+// Closest orbit first, Mercury to Neptune: one for each planet in cosmos.ts. Always a number and two words,
+// so it reads at a glance, and always something the jobs above back up.
+export const orbits = [
+  { figure: '1B+', text: 'documents daily' },
+  { figure: '<200ms', text: 'search latency' },
+  { figure: '1,500', text: 'daily users' },
+  { figure: '21', text: 'services secured' },
+  { figure: '$2M+', text: 'annual sales' },
+  { figure: '50M', text: 'records searched' },
+  { figure: '15 min', text: 'recovery time' },
+  { figure: '$20K+', text: 'monthly revenue' },
 ]
+
+// How many candidates are left at each step. Only the first and last numbers mean anything
+// outside this story: the steps between are made up to show the search narrowing.
+export const remaining = { everything: 50_000_000, index: 1_900_000, group: 214_000, rank: 12 }

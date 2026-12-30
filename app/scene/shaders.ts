@@ -54,7 +54,9 @@ varying vec2 vUv;
 uniform samplerCube uSky;
 uniform vec3 uCam;
 uniform mat3 uBasis;
-uniform float uTan, uAspect, uTime, uPix, uReveal, uDisk;
+uniform float uTan, uAspect, uTime, uPix, uReveal, uDisk, uMass, uGas;
+uniform float uBowl, uTurn, uLapse, uClose;    // the fall: how wide the view bends, how far it has rolled over backwards, how squeezed the outside is
+      // uGas: how much of the disk exists yet
 ${NOISE}
 
 vec3 blackbody(float k){
@@ -73,13 +75,13 @@ vec3 stars(vec3 d,float scale,float density,float gain){
   vec3 h2=hash3(id+71.3);
   vec3 s=id+.25+.5*h2;
   if(abs(length(s)-scale)>.25) return vec3(0.);
-  float dd=length(d-normalize(s))/max(uPix,.0006);
+  float dd=length(d-normalize(s))/max(uPix*(1.+1.7*uBowl)/max(uLapse,.2),.0006);
   float mag=pow(hash1(id+9.1),7.);
   return blackbody(mix(3200.,13000.,h.y*h.y))*exp(-dd*dd*1.1)*(.12+4.*mag)*gain;
 }
 
 vec3 sky(vec3 d){
-  return textureLod(uSky,d,0.).rgb + stars(d,55.,.4,.8) + stars(d.zxy,120.,.42,.32);
+  return textureLod(uSky,d,0.).rgb*(1.+1.4*uBowl) + stars(d,55.,.4,.8*(1.-.45*uBowl)) + stars(d.zxy,120.,.42,.32*(1.-.85*uBowl));   // a bent view packs the stars in, so show fewer
 }
 
 float gas(float r,float a){
@@ -99,35 +101,45 @@ float disk(float r,float a){
 
 void main(){
   vec2 ndc=vUv*2.-1.;
-  vec3 v=normalize(uBasis*vec3(ndc*vec2(uAspect,1.)*uTan,-1.));
+  // flat glass far away, a fishbowl as you fall in
+  vec2 s=(ndc-vec2(0.,.34*uClose))*vec2(uAspect,1.)*uTan;          // it closes on the spot where the singularity appears
+  float reach=max(length(s),1e-5), angle=mix(atan(reach),min(reach*2.7,3.1),uBowl);
+  vec3 look=vec3(s/reach*sin(angle),-cos(angle));
+  look.yz=mat2(cos(uTurn),sin(uTurn),-sin(uTurn),cos(uTurn))*look.yz;
+  vec3 v=normalize(uBasis*look);
   vec3 p=uCam;
+  // Close to the horizon the dark wraps around you, and everything outside is squeezed into a window behind you.
+  vec3 out_=normalize(uCam);
+  float straight=dot(v,out_);
+  v=normalize(straight*out_+(v-straight*out_)/uLapse);
   vec3 L=cross(p,v);
   float h2=dot(L,L);
   vec3 col=vec3(0.);
   float T=1.;
   bool lost=false;
   float jitter=hash1(vec3(gl_FragCoord.xy,fract(uTime)*91.));
+  float front=mix(2.7,18.,uGas), some=smoothstep(0.,.25,uGas);         // it fills from the inside out
 
   for(int i=0;i<STEPS;i++){
     float r=length(p);
-    if(r<1.){ lost=true; break; }
+    if(r<uMass){ lost=true; break; }          // no mass, no hole: light passes straight through
     if(r>45.&&dot(p,v)>0.) break;
     if(T<.01) break;
     float dt=r*mix(.055,.13,smoothstep(2.5,18.,r));
     if(i==0) dt*=.5+.5*jitter;
-    vec3 a0=-1.5*h2*p/pow(r,5.);
+    vec3 a0=-1.5*uMass*h2*p/pow(max(r,.01),5.);
     vec3 pn=p+v*dt+.5*a0*dt*dt;
     float rn=length(pn);
-    vec3 a1=-1.5*h2*pn/pow(max(rn,.5),5.);
+    vec3 a1=-1.5*uMass*h2*pn/pow(max(rn,.5*uMass+.01),5.);
     vec3 vn=v+.5*(a0+a1)*dt;
 
     if(p.y*pn.y<0.){
       vec3 hit=mix(p,pn,p.y/(p.y-pn.y));
       float rr=length(hit.xz);
-      if(rr>2.7&&rr<15.){
+      if(uGas>0.&&rr>2.7&&rr<min(front,15.)){
         float ang=atan(hit.z,hit.x);
         float n=disk(rr,ang);
-        float edge=smoothstep(2.7,3.5,rr)*(1.-smoothstep(7.5,15.,rr));
+        float edge=smoothstep(2.7,3.5,rr)*(1.-smoothstep(7.5,15.,rr))*some*(1.-smoothstep(front-3.5,front,rr));
         float dens=smoothstep(.27,.72,n)*edge;
         // Gas moving towards you is brighter and bluer, away from you dimmer and redder.
         float speed=sqrt(.5/(rr-1.));
@@ -138,17 +150,18 @@ void main(){
         float heat=pow(3.1/rr,1.9)*pow(g,2.6);
         vec3 e=blackbody(temp)*heat*(.35+2.3*dens*n)*7.5;
         float alpha=clamp(dens*1.25+edge*.12,0.,.97);
-        col+=T*alpha*e*uDisk;
+        col+=T*alpha*e*uDisk*(1.+2.2*uBowl);
         T*=1.-alpha;
       }
     }
     // thin hot haze hugging the disk
     float rr=length(p.xz);
     float haze=exp(-abs(p.y)*(9./(1.+.16*rr)))*smoothstep(2.6,3.6,rr)*(1.-smoothstep(5.,13.,rr));
-    col+=T*vec3(1.,.5,.2)*haze*min(dt,.5)*.045*uDisk;
+    col+=T*vec3(1.,.5,.2)*haze*min(dt,.5)*.045*uDisk*uGas;
     p=pn; v=vn;
   }
   if(!lost) col+=T*sky(normalize(v))*uReveal;
+  col*=mix(vec3(1.),vec3(1.35,1.5,1.85),uBowl*(1.-.6*uLapse));       // light falling in after you turns bluer and brighter
   gl_FragColor=vec4(min(col,vec3(40.)),1.);
 }
 `
@@ -159,20 +172,18 @@ uniform sampler2D uTex;
 void main(){ gl_FragColor=vec4(texture2D(uTex,vUv).rgb,1.); }
 `
 
-// ---- The document stars you fly through ----
+// ---- Stars that streak past at warp ----
 
 export const FIELD_LENGTH = 420
 
 export const fieldVert = /* glsl */ `
-attribute vec4 aInfo;            // document, temperature, brightness, line end
-uniform float uTravel, uStreak, uSize, uReveal, uField, uSearching, uTime;
+attribute vec4 aInfo;            // spare, temperature, brightness, line end
+uniform float uTravel, uStreak, uSize, uField, uTime;
 uniform vec2 uShift, uLean;
-uniform float uMatch[32];
 varying vec3 vColor;
 varying float vAlpha;
 void main(){
   float z=mod(position.z-uTravel,${FIELD_LENGTH.toFixed(1)});
-  float match=uMatch[int(aInfo.x+.5)];
   #ifdef LINES
     float zz=z+aInfo.w*uStreak;
   #else
@@ -182,18 +193,14 @@ void main(){
   clip.xy+=uShift*clip.w;
   gl_Position=clip;
   vec3 warm=vec3(1.,.74,.5), cool=vec3(.66,.79,1.);
-  vec3 ember=vec3(1.,.45,.1);
-  vColor=mix(mix(warm,cool,aInfo.y),ember*2.6,match);
+  vColor=mix(warm,cool,aInfo.y);
   float fade=smoothstep(${FIELD_LENGTH.toFixed(1)},${(FIELD_LENGTH * 0.6).toFixed(1)},z)*smoothstep(1.,9.,z);
-  // while nothing is typed only a few stars are lit; each letter lights more
-  float lit=smoothstep(aInfo.z*.92,aInfo.z*.92+.12,uReveal);
-  float dim=mix(1.,mix(.22,1.,match),uSearching);
-  vAlpha=fade*lit*dim*uField;
+  vAlpha=fade*uField;
   #ifdef LINES
     vAlpha*=(1.-aInfo.w)*smoothstep(.5,10.,uStreak)*.8;
   #else
     float tw=.85+.15*sin(uTime*(1.+3.*aInfo.y)+aInfo.z*90.);
-    float size=uSize*(.35+1.5*pow(1.-aInfo.z,5.))*(1.+1.1*match)*120./max(z,1.);
+    float size=uSize*(.35+1.5*pow(1.-aInfo.z,5.))*120./max(z,1.);
     gl_PointSize=clamp(size,1.4,uSize*9.);
     vAlpha*=min(size/1.4,1.)*tw;
   #endif
@@ -222,8 +229,8 @@ uniform sampler2D tDiffuse;
 uniform float uFail, uPoint, uAspect, uTime, uBlack;
 ${NOISE}
 void main(){
-  vec3 c=texture2D(tDiffuse,vUv).rgb;
   vec2 q=vUv-.5;
+  vec3 c=texture2D(tDiffuse,vUv).rgb;
   float lum=dot(c,vec3(.3,.6,.1));
   c=mix(c,vec3(lum*.55,lum*.05,lum*.03)+vec3(.045,.002,0.)*smoothstep(.2,.8,length(q)),uFail);
   c*=1.-uBlack;
