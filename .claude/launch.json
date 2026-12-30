@@ -1,0 +1,1 @@
+{ "version": "0.0.1", "configurations": [ { "name": "portfolio", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "/Users/brienpacholec/Desktop/brien-portfolio", "run", "dev", "--", "--port", "3040"], "port": 3040 } ] }
