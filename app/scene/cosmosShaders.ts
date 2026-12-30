@@ -224,7 +224,7 @@ void main(){
     float rays=.45+1.1*fbm(e*3.4+uTime*.035,4)+.35*vnoise(e*17.-uTime*.05);
     col+=(1.-body)*mix(cool,hot,.55)*(.55*exp(-o*6.)+.16/(1.+o*o*7.))*rays*smoothstep(9.,0.,o)*power*.5;
   }
-  if(b>0.&&uBurst>0.){                                        // one soft shell of light, never a strobe
+  if(b>0.&&uBurst>0.&&uBurst<1.){                                        // one soft shell of light, never a strobe
     vec3 e=normalize(d*b-uCenter);
     float a=sqrt(d2)/length(uCenter), n=fbm(e*5.,5), torn=fbm(e*19.+a*7.,5);
     float gap=a-uBurst*.9*(.86+.28*n);                            // ragged edge, not a circle

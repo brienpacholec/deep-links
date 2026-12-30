@@ -107,6 +107,10 @@ void main(){
   vec3 look=vec3(s/reach*sin(angle),-cos(angle));
   look.yz=mat2(cos(uTurn),sin(uTurn),-sin(uTurn),cos(uTurn))*look.yz;
   vec3 v=normalize(uBasis*look);
+  if(uMass<=0.){                                                   // no hole yet: light flies straight, so there is nothing to follow
+    gl_FragColor=vec4(min(sky(v)*uReveal,vec3(40.)),1.);
+    return;
+  }
   vec3 p=uCam;
   // Close to the horizon the dark wraps around you, and everything outside is squeezed into a window behind you.
   vec3 out_=normalize(uCam);

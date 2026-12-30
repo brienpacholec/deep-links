@@ -106,7 +106,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { still: boolean }
   }
   const field = [makeField(starCount, false), makeField(lineCount, true)]
 
-  const cosmos = createCosmos(scene, phone)
+  const cosmos = createCosmos(scene, phone, t => renderer.initTexture(t))
 
   // --- post
   const composer = new EffectComposer(renderer)
@@ -129,13 +129,17 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { still: boolean }
     cosmos.setSize(w, h)
   }
   function resize() {
-    width = innerWidth
-    height = innerHeight
+    // Measured from the canvas, which ignores a phone's address bar sliding in and out. Rebuilding for that would make the picture jump.
+    const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight
+    if (w === width && h === height) return
+    width = w
+    height = h
     ratio = Math.min(devicePixelRatio, 1.5)
     renderer.setPixelRatio(ratio)
     renderer.setSize(width, height, false)
     composer.setPixelRatio(ratio)
     composer.setSize(width, height)
+    if (phone) bloom.setSize(width * ratio * 0.5, height * ratio * 0.5) // a glow is soft anyway
     camera.aspect = width / height
     fieldUniforms.uSize.value = 2.6 * ratio
     sizeHole()
@@ -170,10 +174,10 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { still: boolean }
     if (frames === 40) {
       const ms = (slow / frames) * 1000
       let next = quality
-      if (trial && ms > trial.ms * 0.93) { next = trial.quality; hold = 12 } // it did not help, so something else is busy: put the detail back
+      if (trial && ms > trial.ms * 0.93) { next = trial.quality; hold = phone ? Infinity : 12 } // it did not help, so something else is busy: put the detail back
       else if (hold > 0) hold--
       else if (ms > 24) next = Math.max(phone ? 0.4 : 0.45, quality * 0.8)
-      else if (ms < 12) next = Math.min(1, quality * 1.08)
+      else if (ms < 12 && !phone) next = Math.min(1, quality * 1.08)
       trial = next < quality ? { ms, quality } : null
       if (Math.abs(next - quality) > 0.01) { quality = next; sizeHole() }
       slow = frames = 0
@@ -203,14 +207,17 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { still: boolean }
     fieldUniforms.uTime.value = time
     for (const o of field) o.visible = fieldUniforms.uField.value > 0
 
-    camera.fov = 50 + rush * 24
+    // An upright screen is too narrow for the planets, so step back to fit them, then close in again before the fall.
+    const aspect = width / height
+    const fit = Math.max(1, 0.33 / (Math.tan((50 * Math.PI) / 360) * aspect))
+    const tan = Math.tan(((50 + rush * 24) * Math.PI) / 360) * lerp(1, fit, smooth(0.6, 0.65, progress) * (1 - smooth(0.8, 0.915, progress)))
+    camera.fov = (Math.atan(tan) * 360) / Math.PI
     camera.updateProjectionMatrix()
-    const tan = Math.tan((camera.fov * Math.PI) / 360), aspect = width / height
 
     // the target sits beside the words, then takes the middle as you fall in
     const wide = width > 900
-    const side = 1 - smooth(0.8, 0.9, progress)
-    shift.set((wide ? 0.36 * lerp(0.4, 1, lit) : 0) * side - pointer.x * 0.02, (wide ? 0.02 : 0.36 * lit) * side - pointer.y * 0.02)
+    const side = 1 - (wide ? smooth(0.8, 0.9, progress) : smooth(0.74, 0.83, progress)) // on a phone the words go first, so use the whole screen
+    shift.set((wide ? 0.36 * lerp(0.4, 1, lit) : 0) * side - pointer.x * 0.02, (wide ? 0.02 : lerp(0.36, 0.48, smooth(0.6, 0.65, progress)) * lit) * side - pointer.y * 0.02)
     toTarget.set(shift.x * tan * aspect, shift.y * tan, -1).normalize()
 
     cosmos.update({ p: progress, lit, time, dt, tan, aspect, height: height * ratio, ratio, toTarget, merged, filters })
@@ -267,6 +274,17 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { still: boolean }
     renderer.setRenderTarget(null)
     composer.render()
   }
+
+  // Draw everything once, out of sight, so the graphics card has it all ready. Otherwise each level stalls the first time you reach it.
+  const hidden: THREE.Object3D[] = []
+  scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true } })
+  cosmos.render(renderer, camera, true)
+  renderer.setRenderTarget(holeTarget)
+  renderer.render(holeScene, camera)
+  renderer.setRenderTarget(null)
+  composer.render()
+  for (const o of hidden) o.visible = false
+
   raf = requestAnimationFrame(frame)
 
   return {

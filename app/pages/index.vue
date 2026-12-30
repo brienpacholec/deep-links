@@ -70,7 +70,7 @@ function goTo(id: string) {
   const el = document.getElementById(id)
   if (!el) return
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const top = id === 'result' ? document.documentElement.scrollHeight : el.offsetTop + (el.offsetHeight - innerHeight) * (id === 'failure' ? 0.05 : 0.45)
+  const top = id === 'result' ? document.documentElement.scrollHeight : el.offsetTop + (el.offsetHeight - tall()) * (id === 'failure' ? 0.05 : 0.45)
   scrollTo({ top, behavior: still ? 'auto' : 'smooth' })
 }
 
@@ -92,9 +92,12 @@ function flight(scrolled: number) {
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v))
 
+// The height of the picture. Not innerHeight: on a phone that changes mid scroll as the address bar slides away, and the flight would jump.
+const tall = () => canvas.value?.clientHeight || innerHeight
+
 function onScroll() {
   if (phase.value !== 'flying') return
-  const room = document.documentElement.scrollHeight - innerHeight
+  const high = tall(), room = document.documentElement.scrollHeight - high
   const p = room > 0 ? flight(clamp(scrollY / room)) : 0
   progress.value = p
   engine?.setProgress(p)
@@ -102,7 +105,7 @@ function onScroll() {
   let nearest = 0
   document.querySelectorAll<HTMLElement>('.stop').forEach((el, i) => {
     // 0 to 1 while it is pinned. Before and after, words come and go at the same pace however long the scene is.
-    const y = scrollY - el.offsetTop, span = Math.max(1, el.offsetHeight - innerHeight), pace = innerHeight * 1.3
+    const y = scrollY - el.offsetTop, span = Math.max(1, el.offsetHeight - high), pace = high * 1.3
     const local = y < 0 ? y / pace : y > span ? 1 + (y - span) / pace : y / span
     const last = el.id === 'result'
     const fadeIn = i === 0 ? 1 : clamp(last ? (p - 0.985) / 0.008 : (local + 0.3) / 0.25)
@@ -110,7 +113,7 @@ function onScroll() {
     const inner = el.firstElementChild as HTMLElement
     inner.style.opacity = String(o)
     inner.style.visibility = o === 0 ? 'hidden' : 'visible'
-    if (last ? y > innerHeight * 0.29 : local > -0.35) nearest = i
+    if (last ? y > high * 0.29 : local > -0.35) nearest = i
 
     if (el.id === 'failure') {
       // They touch, the clock starts, and it stops when the two have settled into one. In between is the danger zone.
@@ -128,7 +131,10 @@ function onScroll() {
   current.value = nearest
 }
 
-const onPointer = (e: PointerEvent) => engine?.setPointer((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2)
+const onPointer = (e: PointerEvent) => {
+  // a finger is scrolling, not pointing
+  if (e.pointerType === 'mouse') engine?.setPointer((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2)
+}
 
 onMounted(async () => {
   history.scrollRestoration = 'manual'
@@ -141,11 +147,12 @@ onMounted(async () => {
     if (!canvas.value) return
     engine = createEngine(canvas.value, { still: matchMedia('(prefers-reduced-motion: reduce)').matches })
     engine.onLabels((list) => {
+      const high = tall()
       list.forEach((l, i) => {
         const el = labelEls.value?.[i]
         if (!el) return
         el.style.opacity = String(l.show)
-        if (l.show) el.style.transform = `translate(${(l.x * innerWidth).toFixed(1)}px, ${(l.y * innerHeight).toFixed(1)}px) translate(-50%, ${l.below ? 0 : -100}%)`
+        if (l.show) el.style.transform = `translate(${(l.x * innerWidth).toFixed(1)}px, ${(l.y * high).toFixed(1)}px) translate(-50%, ${l.below ? 0 : -100}%)`
       })
     })
   }

@@ -154,7 +154,7 @@ function growWeb(side: number, waves: number) {
   return { pos, den }
 }
 
-export function createCosmos(scene: THREE.Scene, phone: boolean) {
+export function createCosmos(scene: THREE.Scene, phone: boolean, onTexture: (t: THREE.Texture) => void) {
   const junk: { dispose(): void }[] = []
   const keep = <T extends { dispose(): void }>(x: T) => { junk.push(x); return x }
   const common = { uPx: { value: 1 }, uRatio: { value: 1 }, uTime: { value: 0 } }
@@ -302,7 +302,7 @@ export function createCosmos(scene: THREE.Scene, phone: boolean) {
   for (let i = 0; i < PAIR; i++) look.set([seed[i]!, tint[i]!, Math.random() < 0.13 ? 1 : 0], i * 3)
   const pairU = { ...common, uScale: { value: 1 }, uFade: { value: 0 }, uMoment: { value: 0 }, uHot: { value: 0 }, uPath: { value: null as THREE.Texture | null }, uRows: { value: 1 } }
   const pair = add(main.holder, new THREE.Points(geometry({ position: [new Float32Array(PAIR * 3), 3], aLook: [look, 3] }), keep(new THREE.ShaderMaterial({ vertexShader: mergerVert, fragmentShader: spriteFrag, uniforms: pairU, ...glow }))), 3)
-  const merger = createMerger(starPos, PAIR, otherTilt, (path) => { pairU.uPath.value = keep(path) })
+  const merger = createMerger(starPos, PAIR, otherTilt, (path) => { pairU.uPath.value = keep(path); onTexture(path) })
   pairU.uRows.value = merger.rows
 
   // ---- galaxy group: a few small neighbours looking on
@@ -343,9 +343,9 @@ export function createCosmos(scene: THREE.Scene, phone: boolean) {
     { name: 'Earth', orbit: 0.45, size: 0.031, start: 5.6, a: [0.02, 0.07, 0.2], b: [0.16, 0.24, 0.1], air: [0.3, 0.55, 1], bands: 0, rough: 1, kind: 1 },
     { name: 'Mars', orbit: 0.56, size: 0.022, start: 0.18, a: [0.36, 0.1, 0.035], b: [0.74, 0.32, 0.15], air: [0.6, 0.3, 0.2], bands: 0, rough: 1, kind: 2 },
     { name: 'Jupiter', orbit: 0.73, size: 0.066, start: 3.9, a: [0.42, 0.25, 0.14], b: [0.86, 0.7, 0.5], air: [0.5, 0.4, 0.3], bands: 1, rough: 1, kind: 3 },
-    { name: 'Saturn', orbit: 0.93, size: 0.05, start: 2.35, a: [0.5, 0.4, 0.24], b: [0.8, 0.7, 0.48], air: [0.4, 0.36, 0.28], bands: 0.9, rough: 0.7, kind: 0 },
+    { name: 'Saturn', orbit: 0.93, size: 0.05, start: phone ? 3.4 : 2.35, a: [0.5, 0.4, 0.24], b: [0.8, 0.7, 0.48], air: [0.4, 0.36, 0.28], bands: 0.9, rough: 0.7, kind: 0 },
     { name: 'Uranus', orbit: 1.06, size: 0.036, start: 4.75, a: [0.32, 0.6, 0.64], b: [0.5, 0.78, 0.8], air: [0.4, 0.75, 0.8], bands: 0.9, rough: 0.25, kind: 0 },
-    { name: 'Neptune', orbit: 1.18, size: 0.035, start: 2.95, a: [0.04, 0.13, 0.5], b: [0.16, 0.36, 0.85], air: [0.2, 0.4, 1], bands: 0.85, rough: 0.7, kind: 0 },
+    { name: 'Neptune', orbit: 1.18, size: 0.035, start: phone ? 5.5 : 2.95, a: [0.04, 0.13, 0.5], b: [0.16, 0.36, 0.85], air: [0.2, 0.4, 1], bands: 0.85, rough: 0.7, kind: 0 },
   ].map((d, i) => {
     const uHeat = { value: 0 }, uBreak = { value: 0 }
     const holder = new THREE.Group()
@@ -358,7 +358,7 @@ export function createCosmos(scene: THREE.Scene, phone: boolean) {
     let ring: THREE.Mesh | null = null
     if (d.name === 'Saturn') {
       ring = add(holder, new THREE.Mesh(ringGeo, keep(new THREE.ShaderMaterial({ vertexShader: ringVert, fragmentShader: ringFrag, uniforms: { uFade: planetFade, uSunlight: sunlight, uSun: sunAt, uShadow: shadow, uBreak }, side: THREE.DoubleSide, ...cover }))), 6)
-      ring.rotation.set(1.25, 0.3, 0)
+      ring.rotation.set(phone ? 0.85 : 1.25, 0.3, 0) // tilted so the rings never sit edge on to us
     }
     system.add(holder)
     const ou = { uAngle: { value: 0 }, uFade: { value: 1 } }
@@ -535,8 +535,8 @@ export function createCosmos(scene: THREE.Scene, phone: boolean) {
       }
     },
 
-    render(renderer: THREE.WebGLRenderer, camera: THREE.Camera) {
-      if (!drawSun) return
+    render(renderer: THREE.WebGLRenderer, camera: THREE.Camera, always = false) {
+      if (!drawSun && !always) return
       renderer.setRenderTarget(target)
       renderer.render(sunScene, camera)
     },
