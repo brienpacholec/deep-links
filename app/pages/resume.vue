@@ -2,6 +2,7 @@
 import { education, jobs, person, skills } from '~/data/resume'
 
 useHead({ title: 'Resume, Brien Pacholec', htmlAttrs: { class: 'paper' } })
+useSeoMeta({ ogTitle: 'Resume, Brien Pacholec', ogUrl: 'https://brienpacholec.com/resume' })
 </script>
 
 <template>

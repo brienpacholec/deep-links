@@ -150,7 +150,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { still: boolean }
   // --- state
   let progressTo = 0, progress = 0
   let redTo = 0, red = 0, mergedTo = 0, merged = 0
-  const filtersTo = [0, 0, 0], filters = [0, 0, 0]
+  const filtersTo = [0, 0, 0], filtersAt = [0, 0, 0], filters = [0, 0, 0]
   const pointerTo = new THREE.Vector2(), pointer = new THREE.Vector2()
   let launchedAt = -1, arrived = false, onArrive: (() => void) | null = null, sendLabels: ((l: Label[]) => void) | null = null
   let time = 0, last = performance.now(), raf = 0
@@ -160,6 +160,7 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { still: boolean }
   const forward = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), worldUp = new THREE.Vector3(0.03, 1, 0).normalize()
   const ahead = new THREE.Vector3(0, 0, -1), toTarget = new THREE.Vector3(), swing = new THREE.Quaternion()
   const turnBack = new THREE.Matrix4(), basis = new THREE.Matrix4()
+  const FILTER_FADE = 1.8 // seconds for a filter to darken the galaxy, or bring it back
   const OPENING = 3.6 // seconds for the search to light up the web
 
   function frame(now: number) {
@@ -188,7 +189,12 @@ export function createEngine(canvas: HTMLCanvasElement, opts: { still: boolean }
     const quick = opts.still ? 1e6 : 5
     red = damp(red, redTo, quick, dt)
     merged = damp(merged, mergedTo, quick, dt)
-    for (let i = 0; i < 3; i++) filters[i] = damp(filters[i]!, filtersTo[i]!, opts.still ? 1e6 : 2.4, dt)
+    // A slow fade that starts and ends gently. It runs with reduced motion too: nothing moves, and a hard cut is worse.
+    for (let i = 0; i < 3; i++) {
+      const step = dt / FILTER_FADE, away = filtersTo[i]! - filtersAt[i]!
+      filtersAt[i] = filtersAt[i]! + Math.max(-step, Math.min(step, away))
+      filters[i] = smooth(0, 1, filtersAt[i]!)
+    }
     pointer.lerp(pointerTo, 1 - Math.exp(-2.5 * dt))
 
     const since = (now - launchedAt) / 1000

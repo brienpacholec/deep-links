@@ -166,7 +166,7 @@ void main(){
   float z=max(-mv.z,.0001);
   gl_Position=projectionMatrix*mv;
   vec3 has=vec3(mod(aPass,2.),mod(floor(aPass/2.),2.),floor(aPass/4.));
-  vec3 ok=mix(vec3(1.),has,smoothstep(vec3(aSeed*.6),vec3(aSeed*.6+.4),uOn));    // they go dark one after another
+  vec3 ok=mix(vec3(1.),has,smoothstep(vec3(aSeed*.45),vec3(aSeed*.45+.55),uOn));    // they go dark one after another
   float pass=ok.x*ok.y*ok.z;
   float picky=(uOn.x+uOn.y+uOn.z)/3., found=picky*pass;
   float s=.0042*(.45+2.6*pow(fract(aSeed*17.),9.))*(1.+2.2*found*found)*uScale*uPx/z;

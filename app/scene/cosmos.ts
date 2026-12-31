@@ -471,7 +471,9 @@ export function createCosmos(scene: THREE.Scene, phone: boolean, onTexture: (t: 
         main.core.mesh.getWorldPosition(at)
         tag(healthy, at, -s * 0.95, show * Math.max(1 - smooth(0.5, 0.6, m), smooth(0.93, 1, m)), f)
         main.u.uOn.value.set(f.filters[0]!, f.filters[1]!, f.filters[2]!)
-        const strict = 1 - (1 - f.filters[0]! * 0.9) * (1 - f.filters[1]! * 0.55) * (1 - f.filters[2]! * 0.65)
+        // squared, because the eye sees the last bit of light going as a much bigger drop than the first
+        const [a, b, c] = f.filters.map(v => 1 - (1 - v) ** 2) as [number, number, number]
+        const strict = 1 - (1 - a * 0.9) * (1 - b * 0.55) * (1 - c * 0.65)
         main.u.uFiltered.value = strict
         main.core.uniforms.uFade.value = mf * (1 - 0.95 * strict) * smooth(0.05, 0.3, dm)
         main.diskMesh.visible = dm > 0.05 && main.u.uGlow.value > 0
