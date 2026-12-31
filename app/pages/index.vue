@@ -186,7 +186,7 @@ useHead({ htmlAttrs: { class: computed(() => (phase.value === 'flying' ? 'space'
     <template v-if="phase !== 'flying'">
       <NuxtLink to="/resume" class="skip">Just show me the resume</NuxtLink>
       <div class="opening">
-        <h1>Find me a search engineer.</h1>
+        <h1>Find me a software engineer.</h1>
         <button type="button" class="primary" @click="launch">Search the universe</button>
       </div>
     </template>
@@ -223,7 +223,7 @@ useHead({ htmlAttrs: { class: computed(() => (phase.value === 'flying' ? 'space'
       <section id="result" class="stop last">
         <div class="words">
           <h2>1 result found</h2>
-          <p>Brien Pacholec. Search engineer, Elastic Certified, Layton, Utah.</p>
+          <p>Brien Pacholec. Software engineer, Elastic Certified, Layton, Utah.</p>
           <p class="links">
             <a class="primary" :href="`mailto:${person.email}`">Email me</a>
             <NuxtLink to="/resume">Read the resume</NuxtLink>
