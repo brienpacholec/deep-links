@@ -9,7 +9,7 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'en' },
-      title: 'Brien Pacholec, search engineer',
+      title: 'Brien Pacholec, software engineer',
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'description', content: about },
@@ -18,13 +18,13 @@ export default defineNuxtConfig({
         { property: 'og:type', content: 'website' },
         { property: 'og:site_name', content: 'Brien Pacholec' },
         { property: 'og:url', content: `${site}/` },
-        { property: 'og:title', content: 'Brien Pacholec, search engineer' },
+        { property: 'og:title', content: 'Brien Pacholec, software engineer' },
         { property: 'og:description', content: about },
-        { property: 'og:image', content: `${site}/share.jpg` },
+        { property: 'og:image', content: `${site}/share.jpg?v=2` },
         { property: 'og:image:type', content: 'image/jpeg' },
         { property: 'og:image:width', content: '1200' },
         { property: 'og:image:height', content: '630' },
-        { property: 'og:image:alt', content: 'A black hole. Inside it: 1 result found, Brien Pacholec, Elastic Certified search engineer.' },
+        { property: 'og:image:alt', content: 'A black hole. Inside it: 1 result found, Brien Pacholec, software engineer.' },
         { name: 'twitter:card', content: 'summary_large_image' },
       ],
     },
